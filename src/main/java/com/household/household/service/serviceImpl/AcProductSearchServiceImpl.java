@@ -36,8 +36,10 @@ public class AcProductSearchServiceImpl implements AcProductSearchService {
             throw new AcProductNotFoundException(e.getMessage());
         }
 
+        String normalizedModelName = modelName != null ? modelName.trim() : null;
+
         AcData acData = acDataRepository.findExactMatch(
-                brand, modelName, acType, capacityInTon, inverterType, starRating)
+                brand, normalizedModelName, acType, capacityInTon, inverterType, starRating)
                 .orElseThrow(() -> new AcProductNotFoundException("AC Product not found for the given criteria"));
 
         return AcProductResponse.builder()

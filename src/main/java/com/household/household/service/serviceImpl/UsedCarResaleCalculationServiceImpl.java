@@ -51,6 +51,10 @@ public class UsedCarResaleCalculationServiceImpl implements UsedCarResaleCalcula
 
         // ── Step 2: Use on-road launching price from DATABASE ──
         BigDecimal onRoadLaunchingPrice = product.getOnRoadLaunchingPrice();
+        if (onRoadLaunchingPrice == null || onRoadLaunchingPrice.compareTo(BigDecimal.ZERO) <= 0) {
+            throw new IllegalArgumentException(
+                    "Invalid on-road launching price stored for Used Car product: " + onRoadLaunchingPrice);
+        }
         int launchYear = product.getLaunchYear();
 
         // ── Step 3: Get current calendar year dynamically ──
@@ -88,35 +92,20 @@ public class UsedCarResaleCalculationServiceImpl implements UsedCarResaleCalcula
         baseValue = baseValue.setScale(MONETARY_SCALE, RoundingMode.HALF_UP);
 
         // ── Step 7: Apply condition multipliers ──
-        BigDecimal minMultiplier;
-        BigDecimal maxMultiplier;
-
-        switch (request.getCondition()) {
-            case GOOD -> {
-                minMultiplier = BigDecimal.ONE;
-                maxMultiplier = BigDecimal.ONE;
-            }
-            case FAIR -> {
-                minMultiplier = new BigDecimal("0.75");
-                maxMultiplier = new BigDecimal("0.85");
-            }
-            case POOR -> {
-                minMultiplier = new BigDecimal("0.40");
-                maxMultiplier = new BigDecimal("0.50");
-            }
-            default -> throw new IllegalArgumentException("Unsupported condition: " + request.getCondition());
-        }
+        BigDecimal minMultiplier = request.getCondition().getMinMultiplier();
+        BigDecimal maxMultiplier = request.getCondition().getMaxMultiplier();
 
         BigDecimal minAfterCondition = baseValue.multiply(minMultiplier).setScale(MONETARY_SCALE, RoundingMode.HALF_UP);
         BigDecimal maxAfterCondition = baseValue.multiply(maxMultiplier).setScale(MONETARY_SCALE, RoundingMode.HALF_UP);
 
         // ── Step 8: Apply KM deduction ──
-        // Every 1,000 km → 0.05% deduction on final value
+        // Every 1,000 km → 0.05% deduction on final value (capped at 100% to prevent negative resale)
         int kmBrackets = request.getTotalKmDriven() / KM_BRACKET_SIZE;
         BigDecimal kmDeductionRate = KM_DEDUCTION_PER_BRACKET
-                .multiply(new BigDecimal(kmBrackets));
+                .multiply(new BigDecimal(kmBrackets))
+                .min(BigDecimal.ONE);
 
-        BigDecimal kmRetainFactor = BigDecimal.ONE.subtract(kmDeductionRate);
+        BigDecimal kmRetainFactor = BigDecimal.ONE.subtract(kmDeductionRate).max(BigDecimal.ZERO);
 
         BigDecimal minAfterKm = minAfterCondition.multiply(kmRetainFactor).setScale(MONETARY_SCALE, RoundingMode.HALF_UP);
         BigDecimal maxAfterKm = maxAfterCondition.multiply(kmRetainFactor).setScale(MONETARY_SCALE, RoundingMode.HALF_UP);

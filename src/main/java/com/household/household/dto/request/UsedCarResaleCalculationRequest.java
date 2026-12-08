@@ -35,6 +35,6 @@ public class UsedCarResaleCalculationRequest {
     @Min(value = 0, message = "Total KM driven must be 0 or greater")
     private Integer totalKmDriven;
 
-    @NotNull(message = "Ownership is required (FIRST, SECOND, THIRD)")
+    @NotNull(message = "Ownership is required (FIRST, SECOND, THIRD, FOURTH, FIFTH)")
     private VehicleOwnership ownership;
 }

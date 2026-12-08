@@ -8,6 +8,7 @@ import com.household.household.enums.AcInverterType;
 import com.household.household.exception.ExcelImportException;
 import com.household.household.repository.AcDataRepository;
 import com.household.household.service.AcDataImportService;
+import com.household.household.service.ExcelCellHelper;
 import com.household.household.service.ExcelNormalizationService;
 import com.household.household.service.DuplicateDetectionService;
 import jakarta.transaction.Transactional;
@@ -48,7 +49,7 @@ public class AcDataImportServiceImpl implements AcDataImportService {
     @Transactional
     public ExcelImportResponse importExcel(MultipartFile file) {
 
-        validateFile(file);
+        ExcelCellHelper.validateExcelFile(file);
 
         List<ExcelImportResponse.RowInfo> errors = new ArrayList<>();
         List<ExcelImportResponse.RowInfo> duplicateRowsResponse = new ArrayList<>();
@@ -65,17 +66,17 @@ public class AcDataImportServiceImpl implements AcDataImportService {
              Workbook workbook = WorkbookFactory.create(inputStream)) {
 
             Sheet sheet = workbook.getSheetAt(0);
-
+            FormulaEvaluator evaluator = workbook.getCreationHelper().createFormulaEvaluator();
 
             //Execel Header validation
-            validateHeaders(sheet);
+            validateHeaders(sheet, evaluator);
 
             //Start from row 1 because row 0 is header
             for (int i = 1; i <= sheet.getLastRowNum(); i++) {
 
                 Row row = sheet.getRow(i);
 
-                if (isEmptyRow(row)) {
+                if (ExcelCellHelper.isEmptyRow(row, EXPECTED_HEADERS.length, evaluator)) {
                     continue;
                 }
 
@@ -84,7 +85,7 @@ public class AcDataImportServiceImpl implements AcDataImportService {
 
                 try {
 
-                    AcData acData = convertRowToEntity(row);
+                    AcData acData = convertRowToEntity(row, evaluator);
 
                     validateData(acData);
 
@@ -176,30 +177,8 @@ public class AcDataImportServiceImpl implements AcDataImportService {
         }
     }
 
-    //File validation
-    private void validateFile(MultipartFile file) {
-
-        if (file == null || file.isEmpty()) {
-
-            throw new ExcelImportException(
-                    "Excel file is required"
-            );
-        }
-
-        String fileName = file.getOriginalFilename();
-
-        if (fileName == null ||
-                (!fileName.toLowerCase().endsWith(".xlsx")
-                        && !fileName.toLowerCase().endsWith(".xls"))) {
-
-            throw new ExcelImportException(
-                    "Only .xlsx and .xls Excel files are allowed"
-            );
-        }
-    }
-
     //Header validation
-    private void validateHeaders(Sheet sheet) {
+    private void validateHeaders(Sheet sheet, FormulaEvaluator evaluator) {
 
         Row headerRow = sheet.getRow(0);
 
@@ -214,7 +193,7 @@ public class AcDataImportServiceImpl implements AcDataImportService {
 
             Cell cell = headerRow.getCell(i);
 
-            String actualHeader = getStringValue(cell);
+            String actualHeader = ExcelCellHelper.getStringValue(cell, evaluator);
 
             String expectedHeader = EXPECTED_HEADERS[i];
 
@@ -235,59 +214,59 @@ public class AcDataImportServiceImpl implements AcDataImportService {
     }
 
     //Excel row -> Entity
-    private AcData convertRowToEntity(Row row) {
+    private AcData convertRowToEntity(Row row, FormulaEvaluator evaluator) {
 
         return AcData.builder()
 
                 .year(
-                        getIntegerValue(
-                                row.getCell(0)
+                        ExcelCellHelper.getIntegerValue(
+                                row.getCell(0), evaluator
                         )
                 )
 
                 .brand(
-                        AcBrand.fromString(getStringValue(
-                                row.getCell(1)
+                        AcBrand.fromString(ExcelCellHelper.getStringValue(
+                                row.getCell(1), evaluator
                         ))
                 )
 
                 .modelName(
-                        getStringValue(
-                                row.getCell(2)
+                        ExcelCellHelper.getStringValue(
+                                row.getCell(2), evaluator
                         )
                 )
 
                 .acType(
                         parseAcType(
-                                getStringValue(
-                                        row.getCell(3)
+                                ExcelCellHelper.getStringValue(
+                                        row.getCell(3), evaluator
                                 )
                         )
                 )
 
                 .capacityInTon(
-                        getBigDecimalValue(
-                                row.getCell(4)
+                        ExcelCellHelper.getBigDecimalValue(
+                                row.getCell(4), evaluator
                         )
                 )
 
                 .inverterNonInverter(
                         parseInverterType(
-                                getStringValue(
-                                        row.getCell(5)
+                                ExcelCellHelper.getStringValue(
+                                        row.getCell(5), evaluator
                                 )
                         )
                 )
 
                 .starRating(
-                        getIntegerValue(
-                                row.getCell(6)
+                        ExcelCellHelper.getIntegerValue(
+                                row.getCell(6), evaluator
                         )
                 )
 
                 .launchingPrice(
-                        getBigDecimalValue(
-                                row.getCell(7)
+                        ExcelCellHelper.getBigDecimalValue(
+                                row.getCell(7), evaluator
                         )
                 )
 
@@ -332,108 +311,44 @@ public class AcDataImportServiceImpl implements AcDataImportService {
             );
         }
 
-        if (data.getStarRating() != null &&
-                (data.getStarRating() < 0 ||
-                        data.getStarRating() > 5)) {
+        if (data.getCapacityInTon().compareTo(BigDecimal.ZERO) <= 0) {
+            throw new ExcelImportException(
+                    "Capacity in Ton must be greater than 0"
+            );
+        }
+
+        if (data.getInverterNonInverter() == null) {
+            throw new ExcelImportException(
+                    "Inverter/Non-Inverter Type is required"
+            );
+        }
+
+        if (data.getStarRating() == null) {
+            throw new ExcelImportException(
+                    "Star Rating is required"
+            );
+        }
+
+        if (data.getStarRating() < 1 ||
+                data.getStarRating() > 5) {
 
             throw new ExcelImportException(
                     "Star Rating must be between 1 and 5"
             );
         }
 
-        if (data.getLaunchingPrice() != null &&
-                data.getLaunchingPrice().compareTo(
+        if (data.getLaunchingPrice() == null) {
+            throw new ExcelImportException(
+                    "Launching Price is required"
+            );
+        }
+
+        if (data.getLaunchingPrice().compareTo(
                         BigDecimal.ZERO
-                ) < 0) {
+                ) <= 0) {
 
             throw new ExcelImportException(
-                    "Launching Price cannot be negative"
-            );
-        }
-    }
-
-
-
-    //String value
-    private String getStringValue(Cell cell) {
-
-        if (cell == null) {
-            return null;
-        }
-
-        DataFormatter formatter = new DataFormatter();
-
-        String value = formatter.formatCellValue(cell);
-
-        if (value == null || value.trim().isEmpty()) {
-            return null;
-        }
-
-        return value.trim();
-    }
-
-    //Integer value
-    private Integer getIntegerValue(Cell cell) {
-
-        if (cell == null) {
-            return null;
-        }
-
-        if (cell.getCellType() == CellType.NUMERIC) {
-
-            return (int) cell.getNumericCellValue();
-        }
-
-        String value = getStringValue(cell);
-
-        if (value == null) {
-            return null;
-        }
-
-        try {
-
-            return (int) Double.parseDouble(value);
-
-        } catch (NumberFormatException e) {
-
-            throw new ExcelImportException(
-                    "Invalid integer value: " + value
-            );
-        }
-    }
-
-    /*
-     * BigDecimal value
-     */
-    private BigDecimal getBigDecimalValue(Cell cell) {
-
-        if (cell == null) {
-            return null;
-        }
-
-        if (cell.getCellType() == CellType.NUMERIC) {
-
-            return BigDecimal.valueOf(
-                    cell.getNumericCellValue()
-            );
-        }
-
-        String value = getStringValue(cell);
-
-        if (value == null) {
-            return null;
-        }
-
-        try {
-
-            value = value.replace(",", "");
-
-            return new BigDecimal(value);
-
-        } catch (NumberFormatException e) {
-
-            throw new ExcelImportException(
-                    "Invalid decimal value: " + value
+                    "Launching Price must be greater than 0"
             );
         }
     }
@@ -454,26 +369,5 @@ public class AcDataImportServiceImpl implements AcDataImportService {
         } catch (IllegalArgumentException e) {
             throw new ExcelImportException(e.getMessage());
         }
-    }
-
-    //Empty row check
-    private boolean isEmptyRow(Row row) {
-
-        if (row == null) {
-            return true;
-        }
-
-        for (int i = 0; i < 8; i++) {
-
-            Cell cell = row.getCell(i);
-
-            String value = getStringValue(cell);
-
-            if (value != null && !value.isBlank()) {
-                return false;
-            }
-        }
-
-        return true;
     }
 }

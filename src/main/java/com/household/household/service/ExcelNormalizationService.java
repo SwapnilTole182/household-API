@@ -1,7 +1,8 @@
 package com.household.household.service;
 
 import com.household.household.entity.AcData;
-import com.household.household.enums.CarFuelType;
+import com.household.household.entity.UsedCarData;
+import com.household.household.entity.WashingMachineData;
 import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
@@ -22,7 +23,7 @@ public class ExcelNormalizationService {
         return data;
     }
 
-    public com.household.household.entity.UsedCarData normalize(com.household.household.entity.UsedCarData data) {
+    public UsedCarData normalize(UsedCarData data) {
         if (data == null) {
             return null;
         }
@@ -30,7 +31,21 @@ public class ExcelNormalizationService {
         data.setModelName(normalizeString(data.getModelName()));
         data.setVariant(normalizeString(data.getVariant()));
         data.setOnRoadLaunchingPrice(normalizeNumeric(data.getOnRoadLaunchingPrice()));
-       // data.setFuelType(CarFuelType.valueOf(normalizeString(String.valueOf(data.getFuelType()))));
+
+        return data;
+    }
+
+    /**
+     * Normalizes string and numeric fields on an imported WashingMachineData row.
+     */
+    public WashingMachineData normalize(WashingMachineData data) {
+        if (data == null) {
+            return null;
+        }
+
+        data.setModelNumber(normalizeString(data.getModelNumber()));
+        data.setCapacityKg(normalizeNumeric(data.getCapacityKg()));
+        data.setLaunchingPrice(normalizeNumeric(data.getLaunchingPrice()));
 
         return data;
     }

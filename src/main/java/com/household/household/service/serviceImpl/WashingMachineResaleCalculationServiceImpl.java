@@ -59,6 +59,10 @@ public class WashingMachineResaleCalculationServiceImpl implements WashingMachin
 
         // ── Step 2: Use launching price from DATABASE ──
         BigDecimal launchingPrice = product.getLaunchingPrice();
+        if (launchingPrice == null || launchingPrice.compareTo(BigDecimal.ZERO) <= 0) {
+            throw new IllegalArgumentException(
+                    "Invalid launching price stored for Washing Machine product: " + launchingPrice);
+        }
         int launchingYear = product.getYear();
 
         // ── Step 3: Get current calendar year dynamically ──
@@ -87,24 +91,8 @@ public class WashingMachineResaleCalculationServiceImpl implements WashingMachin
                 .setScale(MONETARY_SCALE, RoundingMode.HALF_UP);
 
         // ── Step 8: Calculate condition multipliers ──
-        BigDecimal minMultiplier;
-        BigDecimal maxMultiplier;
-
-        switch (request.getCondition()) {
-            case GOOD -> {
-                minMultiplier = BigDecimal.ONE;
-                maxMultiplier = BigDecimal.ONE;
-            }
-            case FAIR -> {
-                minMultiplier = new BigDecimal("0.75");
-                maxMultiplier = new BigDecimal("0.85");
-            }
-            case POOR -> {
-                minMultiplier = new BigDecimal("0.40");
-                maxMultiplier = new BigDecimal("0.50");
-            }
-            default -> throw new IllegalArgumentException("Unsupported condition: " + request.getCondition());
-        }
+        BigDecimal minMultiplier = request.getCondition().getMinMultiplier();
+        BigDecimal maxMultiplier = request.getCondition().getMaxMultiplier();
 
         BigDecimal minFinalResaleValue = baseValue.multiply(minMultiplier).setScale(MONETARY_SCALE, RoundingMode.HALF_UP);
         BigDecimal maxFinalResaleValue = baseValue.multiply(maxMultiplier).setScale(MONETARY_SCALE, RoundingMode.HALF_UP);

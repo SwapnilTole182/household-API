@@ -29,9 +29,12 @@ public class UsedCarProductSearchServiceImpl implements UsedCarProductSearchServ
             throw new UsedCarProductNotFoundException(e.getMessage());
         }
 
+        String normalizedModelName = modelName != null ? modelName.trim() : null;
+        String normalizedVariant = variant != null ? variant.trim() : null;
+
         UsedCarData usedCarData = usedCarDataRepository
-                .findFirstByCompanyAndModelNameIgnoreCaseAndVariantIgnoreCaseAndFuelType(
-                        company, modelName, variant, fuelType)
+                .findFirstByCompanyAndModelNameIgnoreCaseAndVariantIgnoreCaseAndFuelTypeOrderByLaunchYearDesc(
+                        company, normalizedModelName, normalizedVariant, fuelType)
                 .orElseThrow(() -> new UsedCarProductNotFoundException(
                         "Used Car product not found for the given criteria"));
 

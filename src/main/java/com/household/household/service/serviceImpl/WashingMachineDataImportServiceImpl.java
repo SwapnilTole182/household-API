@@ -8,6 +8,8 @@ import com.household.household.enums.WashingMachineLoadingType;
 import com.household.household.exception.ExcelImportException;
 import com.household.household.repository.WashingMachineDataRepository;
 import com.household.household.service.DuplicateDetectionService;
+import com.household.household.service.ExcelCellHelper;
+import com.household.household.service.ExcelNormalizationService;
 import com.household.household.service.WashingMachineDataImportService;
 import jakarta.transaction.Transactional;
 import lombok.RequiredArgsConstructor;
@@ -17,9 +19,6 @@ import org.springframework.web.multipart.MultipartFile;
 
 import java.io.InputStream;
 import java.math.BigDecimal;
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -32,6 +31,7 @@ import java.util.Set;
 public class WashingMachineDataImportServiceImpl implements WashingMachineDataImportService {
 
     private final WashingMachineDataRepository washingMachineDataRepository;
+    private final ExcelNormalizationService excelNormalizationService;
     private final DuplicateDetectionService duplicateDetectionService;
 
     private static final String[] EXPECTED_HEADERS = {
@@ -48,7 +48,7 @@ public class WashingMachineDataImportServiceImpl implements WashingMachineDataIm
     @Transactional
     public ExcelImportResponse importExcel(MultipartFile file) {
 
-        validateFile(file);
+        ExcelCellHelper.validateExcelFile(file);
 
         List<ExcelImportResponse.RowInfo> errors = new ArrayList<>();
         List<ExcelImportResponse.RowInfo> duplicateRowsResponse = new ArrayList<>();
@@ -65,16 +65,17 @@ public class WashingMachineDataImportServiceImpl implements WashingMachineDataIm
              Workbook workbook = WorkbookFactory.create(inputStream)) {
 
             Sheet sheet = workbook.getSheetAt(0);
+            FormulaEvaluator evaluator = workbook.getCreationHelper().createFormulaEvaluator();
 
             //Header validation
-            validateHeaders(sheet);
+            validateHeaders(sheet, evaluator);
 
             //Start from row 1 because row 0 is header
             for (int i = 1; i <= sheet.getLastRowNum(); i++) {
 
                 Row row = sheet.getRow(i);
 
-                if (isEmptyRow(row)) {
+                if (ExcelCellHelper.isEmptyRow(row, EXPECTED_HEADERS.length, evaluator)) {
                     continue;
                 }
 
@@ -83,12 +84,12 @@ public class WashingMachineDataImportServiceImpl implements WashingMachineDataIm
 
                 try {
 
-                    WashingMachineData wmData = convertRowToEntity(row);
+                    WashingMachineData wmData = convertRowToEntity(row, evaluator);
 
                     validateData(wmData);
 
                     //Normalize
-                    wmData = normalize(wmData);
+                    wmData = excelNormalizationService.normalize(wmData);
 
                     //Generate Hash from normalized entity
                     String rowHash = duplicateDetectionService.generateRowHash(wmData);
@@ -171,30 +172,8 @@ public class WashingMachineDataImportServiceImpl implements WashingMachineDataIm
         }
     }
 
-    //File validation
-    private void validateFile(MultipartFile file) {
-
-        if (file == null || file.isEmpty()) {
-
-            throw new ExcelImportException(
-                    "Excel file is required"
-            );
-        }
-
-        String fileName = file.getOriginalFilename();
-
-        if (fileName == null ||
-                (!fileName.toLowerCase().endsWith(".xlsx")
-                        && !fileName.toLowerCase().endsWith(".xls"))) {
-
-            throw new ExcelImportException(
-                    "Only .xlsx and .xls Excel files are allowed"
-            );
-        }
-    }
-
     //Header validation
-    private void validateHeaders(Sheet sheet) {
+    private void validateHeaders(Sheet sheet, FormulaEvaluator evaluator) {
 
         Row headerRow = sheet.getRow(0);
 
@@ -209,7 +188,7 @@ public class WashingMachineDataImportServiceImpl implements WashingMachineDataIm
 
             Cell cell = headerRow.getCell(i);
 
-            String actualHeader = getStringValue(cell);
+            String actualHeader = ExcelCellHelper.getStringValue(cell, evaluator);
 
             String expectedHeader = EXPECTED_HEADERS[i];
 
@@ -230,53 +209,53 @@ public class WashingMachineDataImportServiceImpl implements WashingMachineDataIm
     }
 
     //Excel row -> Entity
-    private WashingMachineData convertRowToEntity(Row row) {
+    private WashingMachineData convertRowToEntity(Row row, FormulaEvaluator evaluator) {
 
         return WashingMachineData.builder()
 
                 .year(
-                        getIntegerValue(
-                                row.getCell(0)
+                        ExcelCellHelper.getIntegerValue(
+                                row.getCell(0), evaluator
                         )
                 )
 
                 .brand(
-                        WashingMachineBrand.fromString(getStringValue(
-                                row.getCell(1)
+                        WashingMachineBrand.fromString(ExcelCellHelper.getStringValue(
+                                row.getCell(1), evaluator
                         ))
                 )
 
                 .modelNumber(
-                        getStringValue(
-                                row.getCell(2)
+                        ExcelCellHelper.getStringValue(
+                                row.getCell(2), evaluator
                         )
                 )
 
                 .washingType(
                         parseWashingType(
-                                getStringValue(
-                                        row.getCell(3)
+                                ExcelCellHelper.getStringValue(
+                                        row.getCell(3), evaluator
                                 )
                         )
                 )
 
                 .capacityKg(
-                        getBigDecimalValue(
-                                row.getCell(4)
+                        ExcelCellHelper.getBigDecimalValue(
+                                row.getCell(4), evaluator
                         )
                 )
 
                 .loadingType(
                         parseLoadingType(
-                                getStringValue(
-                                        row.getCell(5)
+                                ExcelCellHelper.getStringValue(
+                                        row.getCell(5), evaluator
                                 )
                         )
                 )
 
                 .launchingPrice(
-                        getBigDecimalValue(
-                                row.getCell(6)
+                        ExcelCellHelper.getBigDecimalValue(
+                                row.getCell(6), evaluator
                         )
                 )
 
@@ -321,126 +300,30 @@ public class WashingMachineDataImportServiceImpl implements WashingMachineDataIm
             );
         }
 
-        if (data.getLaunchingPrice() != null &&
-                data.getLaunchingPrice().compareTo(
+        if (data.getCapacityKg().compareTo(BigDecimal.ZERO) <= 0) {
+            throw new ExcelImportException(
+                    "Capacity (Kg) must be greater than 0"
+            );
+        }
+
+        if (data.getLoadingType() == null) {
+            throw new ExcelImportException(
+                    "Loading Type is required"
+            );
+        }
+
+        if (data.getLaunchingPrice() == null) {
+            throw new ExcelImportException(
+                    "Launching Price is required"
+            );
+        }
+
+        if (data.getLaunchingPrice().compareTo(
                         BigDecimal.ZERO
-                ) < 0) {
+                ) <= 0) {
 
             throw new ExcelImportException(
-                    "Launching Price cannot be negative"
-            );
-        }
-    }
-
-    //Normalize
-    private WashingMachineData normalize(WashingMachineData data) {
-        if (data == null) {
-            return null;
-        }
-
-        data.setModelNumber(normalizeString(data.getModelNumber()));
-        data.setCapacityKg(normalizeNumeric(data.getCapacityKg()));
-        data.setLaunchingPrice(normalizeNumeric(data.getLaunchingPrice()));
-
-        return data;
-    }
-
-    private String normalizeString(String value) {
-        if (value == null) {
-            return null;
-        }
-        return value.trim();
-    }
-
-    private BigDecimal normalizeNumeric(BigDecimal value) {
-        if (value == null) {
-            return null;
-        }
-        if (value.compareTo(BigDecimal.ZERO) == 0) {
-            return BigDecimal.ZERO;
-        }
-        return value.stripTrailingZeros();
-    }
-
-
-    //String value
-    private String getStringValue(Cell cell) {
-
-        if (cell == null) {
-            return null;
-        }
-
-        DataFormatter formatter = new DataFormatter();
-
-        String value = formatter.formatCellValue(cell);
-
-        if (value == null || value.trim().isEmpty()) {
-            return null;
-        }
-
-        return value.trim();
-    }
-
-    //Integer value
-    private Integer getIntegerValue(Cell cell) {
-
-        if (cell == null) {
-            return null;
-        }
-
-        if (cell.getCellType() == CellType.NUMERIC) {
-
-            return (int) cell.getNumericCellValue();
-        }
-
-        String value = getStringValue(cell);
-
-        if (value == null) {
-            return null;
-        }
-
-        try {
-
-            return (int) Double.parseDouble(value);
-
-        } catch (NumberFormatException e) {
-
-            throw new ExcelImportException(
-                    "Invalid integer value: " + value
-            );
-        }
-    }
-
-    //BigDecimal value
-    private BigDecimal getBigDecimalValue(Cell cell) {
-
-        if (cell == null) {
-            return null;
-        }
-
-        if (cell.getCellType() == CellType.NUMERIC) {
-
-            return BigDecimal.valueOf(
-                    cell.getNumericCellValue()
-            );
-        }
-
-        String value = getStringValue(cell);
-
-        if (value == null) {
-            return null;
-        }
-
-        try {
-
-            value = value.replace(",", "");
-
-            return new BigDecimal(value);
-
-        } catch (NumberFormatException e) {
-
-            throw new ExcelImportException(
-                    "Invalid decimal value: " + value
+                    "Launching Price must be greater than 0"
             );
         }
     }
@@ -461,26 +344,5 @@ public class WashingMachineDataImportServiceImpl implements WashingMachineDataIm
         } catch (IllegalArgumentException e) {
             throw new ExcelImportException(e.getMessage());
         }
-    }
-
-    //Empty row check
-    private boolean isEmptyRow(Row row) {
-
-        if (row == null) {
-            return true;
-        }
-
-        for (int i = 0; i < 7; i++) {
-
-            Cell cell = row.getCell(i);
-
-            String value = getStringValue(cell);
-
-            if (value != null && !value.isBlank()) {
-                return false;
-            }
-        }
-
-        return true;
     }
 }

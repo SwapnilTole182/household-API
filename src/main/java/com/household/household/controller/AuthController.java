@@ -4,12 +4,9 @@ import com.household.household.dto.response.JwtResponse;
 import com.household.household.dto.LoginRequest;
 import com.household.household.security.CustomUserDetailsService;
 import com.household.household.security.JwtUtil;
-import com.household.household.entity.Admin;
-import com.household.household.repository.AdminRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.authentication.AuthenticationManager;
-import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.userdetails.UserDetails;
 import jakarta.validation.Valid;
@@ -26,7 +23,6 @@ public class AuthController {
     private final AuthenticationManager authenticationManager;
     private final CustomUserDetailsService userDetailsService;
     private final JwtUtil jwtUtil;
-    private final AdminRepository adminRepository;
 
     @PostMapping("/login")
     public ResponseEntity<?> createAuthenticationToken(@Valid @RequestBody LoginRequest loginRequest) throws Exception {

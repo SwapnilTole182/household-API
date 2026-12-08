@@ -35,8 +35,10 @@ public class WashingMachineProductSearchServiceImpl implements WashingMachinePro
             throw new WashingMachineProductNotFoundException(e.getMessage());
         }
 
+        String normalizedModelNumber = modelNumber != null ? modelNumber.trim() : null;
+
         WashingMachineData wmData = washingMachineDataRepository.findExactMatch(
-                brand, modelNumber, washingType, capacityKg, loadingType)
+                brand, normalizedModelNumber, washingType, capacityKg, loadingType)
                 .orElseThrow(() -> new WashingMachineProductNotFoundException(
                         "Washing Machine Product not found for the given criteria"));
 
