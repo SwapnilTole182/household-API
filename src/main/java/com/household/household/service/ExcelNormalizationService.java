@@ -31,6 +31,7 @@ public class ExcelNormalizationService {
         data.setModelName(normalizeString(data.getModelName()));
         data.setVariant(normalizeString(data.getVariant()));
         data.setOnRoadLaunchingPrice(normalizeNumeric(data.getOnRoadLaunchingPrice()));
+        data.setExShowroomPrice(normalizeNumeric(data.getExShowroomPrice()));
 
         return data;
     }

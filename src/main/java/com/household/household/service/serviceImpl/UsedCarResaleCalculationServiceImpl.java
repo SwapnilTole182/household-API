@@ -49,11 +49,13 @@ public class UsedCarResaleCalculationServiceImpl implements UsedCarResaleCalcula
                 request.getFuelType()
         );
 
-        // ── Step 2: Use on-road launching price from DATABASE ──
-        BigDecimal onRoadLaunchingPrice = product.getOnRoadLaunchingPrice();
+        // ── Step 2: Use launching price from DATABASE (on-road launching price, or ex-showroom price fallback) ──
+        BigDecimal onRoadLaunchingPrice = product.getOnRoadLaunchingPrice() != null
+                ? product.getOnRoadLaunchingPrice()
+                : product.getExShowroomPrice();
         if (onRoadLaunchingPrice == null || onRoadLaunchingPrice.compareTo(BigDecimal.ZERO) <= 0) {
             throw new IllegalArgumentException(
-                    "Invalid on-road launching price stored for Used Car product: " + onRoadLaunchingPrice);
+                    "Invalid launching price stored for Used Car product: " + onRoadLaunchingPrice);
         }
         int launchYear = product.getLaunchYear();
 

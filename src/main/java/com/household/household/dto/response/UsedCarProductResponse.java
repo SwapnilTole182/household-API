@@ -19,4 +19,5 @@ public class UsedCarProductResponse {
     private Integer launchYear;
     private String fuelType;
     private BigDecimal onRoadLaunchingPrice;
+    private BigDecimal exShowroomPrice;
 }

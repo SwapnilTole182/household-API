@@ -68,14 +68,14 @@ public class UsedCarDataImportServiceImpl implements UsedCarDataImportService {
             FormulaEvaluator evaluator = workbook.getCreationHelper().createFormulaEvaluator();
 
             //Header validation
-            validateHeaders(sheet, evaluator);
+            HeaderMapping headerMapping = validateHeaders(sheet, evaluator);
 
             //Start from row 1 because row 0 is header
             for (int i = 1; i <= sheet.getLastRowNum(); i++) {
 
                 Row row = sheet.getRow(i);
 
-                if (ExcelCellHelper.isEmptyRow(row, EXPECTED_HEADERS.length, evaluator)) {
+                if (ExcelCellHelper.isEmptyRow(row, headerMapping.totalColumns(), evaluator)) {
                     continue;
                 }
 
@@ -84,7 +84,7 @@ public class UsedCarDataImportServiceImpl implements UsedCarDataImportService {
 
                 try {
 
-                    UsedCarData usedCarData = convertRowToEntity(row, evaluator);
+                    UsedCarData usedCarData = convertRowToEntity(row, evaluator, headerMapping);
 
                     validateData(usedCarData);
 
@@ -169,8 +169,8 @@ public class UsedCarDataImportServiceImpl implements UsedCarDataImportService {
         }
     }
 
-    //Header validation
-    private void validateHeaders(Sheet sheet, FormulaEvaluator evaluator) {
+    //Header validation supporting On-Road Launching Price, Ex Showroom Price, or both
+    private HeaderMapping validateHeaders(Sheet sheet, FormulaEvaluator evaluator) {
 
         Row headerRow = sheet.getRow(0);
 
@@ -180,22 +180,11 @@ public class UsedCarDataImportServiceImpl implements UsedCarDataImportService {
             );
         }
 
-        for (int i = 0; i < EXPECTED_HEADERS.length; i++) {
-
-            Cell cell = headerRow.getCell(i);
-
-            String actualHeader = ExcelCellHelper.getStringValue(cell, evaluator);
-
+        // Columns 0..4 are fixed: company, model name, variant, launch year, fuel type
+        for (int i = 0; i < 5; i++) {
+            String actualHeader = ExcelCellHelper.getStringValue(headerRow.getCell(i), evaluator);
             String expectedHeader = EXPECTED_HEADERS[i];
-
-            boolean matches = actualHeader != null && actualHeader.trim().equalsIgnoreCase(expectedHeader);
-            if (!matches && "on-road launching price".equalsIgnoreCase(expectedHeader) && actualHeader != null) {
-                String cleanHeader = actualHeader.trim().toLowerCase();
-                matches = cleanHeader.equals("on road launching price") || cleanHeader.equals("launching price");
-            }
-
-            if (!matches) {
-
+            if (actualHeader == null || !actualHeader.trim().equalsIgnoreCase(expectedHeader)) {
                 throw new ExcelImportException(
                         "Invalid header at column "
                                 + (i + 1)
@@ -206,10 +195,67 @@ public class UsedCarDataImportServiceImpl implements UsedCarDataImportService {
                 );
             }
         }
+
+        Integer onRoadCol = null;
+        Integer exShowroomCol = null;
+
+        String col6Header = ExcelCellHelper.getStringValue(headerRow.getCell(5), evaluator);
+        if (isOnRoadPriceHeader(col6Header)) {
+            onRoadCol = 5;
+        } else if (isExShowroomPriceHeader(col6Header)) {
+            exShowroomCol = 5;
+        } else {
+            throw new ExcelImportException(
+                    "Invalid header at column 6. Expected: on-road launching price or ex showroom price, Found: "
+                            + col6Header
+            );
+        }
+
+        int premiumCol = 6;
+        String col7Header = ExcelCellHelper.getStringValue(headerRow.getCell(6), evaluator);
+        if (onRoadCol == null && isOnRoadPriceHeader(col7Header)) {
+            onRoadCol = 6;
+            premiumCol = 7;
+        } else if (exShowroomCol == null && isExShowroomPriceHeader(col7Header)) {
+            exShowroomCol = 6;
+            premiumCol = 7;
+        }
+
+        String premiumHeader = ExcelCellHelper.getStringValue(headerRow.getCell(premiumCol), evaluator);
+        String expectedPremiumHeader = EXPECTED_HEADERS[6];
+        if (premiumHeader == null || !premiumHeader.trim().equalsIgnoreCase(expectedPremiumHeader)) {
+            throw new ExcelImportException(
+                    "Invalid header at column "
+                            + (premiumCol + 1)
+                            + ". Expected: "
+                            + expectedPremiumHeader
+                            + ", Found: "
+                            + premiumHeader
+            );
+        }
+
+        return new HeaderMapping(onRoadCol, exShowroomCol, premiumCol, premiumCol + 1);
+    }
+
+    private boolean isOnRoadPriceHeader(String header) {
+        if (header == null) return false;
+        String clean = header.trim().toLowerCase().replaceAll("\\s+", " ");
+        return clean.equals("on-road launching price")
+                || clean.equals("on road launching price")
+                || clean.equals("launching price");
+    }
+
+    private boolean isExShowroomPriceHeader(String header) {
+        if (header == null) return false;
+        String clean = header.trim().toLowerCase().replace("-", " ").replaceAll("\\s+", " ");
+        return clean.equals("ex showroom price") || clean.equals("exshowroom price");
+    }
+
+    private record HeaderMapping(Integer onRoadPriceCol, Integer exShowroomPriceCol, int premiumCol, int totalColumns) {
     }
 
     //Excel row -> Entity
-    private UsedCarData convertRowToEntity(Row row, FormulaEvaluator evaluator) {
+    private UsedCarData convertRowToEntity(Row row, FormulaEvaluator evaluator, HeaderMapping mapping) {
 
         return UsedCarData.builder()
                 .company(
@@ -238,13 +284,18 @@ public class UsedCarDataImportServiceImpl implements UsedCarDataImportService {
                         ))
                 )
                 .onRoadLaunchingPrice(
-                        ExcelCellHelper.getBigDecimalValue(
-                                row.getCell(5), evaluator
-                        )
+                        mapping.onRoadPriceCol() != null
+                                ? ExcelCellHelper.getBigDecimalValue(row.getCell(mapping.onRoadPriceCol()), evaluator)
+                                : null
+                )
+                .exShowroomPrice(
+                        mapping.exShowroomPriceCol() != null
+                                ? ExcelCellHelper.getBigDecimalValue(row.getCell(mapping.exShowroomPriceCol()), evaluator)
+                                : null
                 )
                 .premiumStatus(
                         parsePremiumStatus(ExcelCellHelper.getStringValue(
-                                row.getCell(6), evaluator
+                                row.getCell(mapping.premiumCol()), evaluator
                         ))
                 )
                 .build();
@@ -285,17 +336,27 @@ public class UsedCarDataImportServiceImpl implements UsedCarDataImportService {
             );
         }
 
-        if (data.getOnRoadLaunchingPrice() == null) {
+        if (data.getOnRoadLaunchingPrice() == null && data.getExShowroomPrice() == null) {
             throw new ExcelImportException(
-                    "On-Road Launching Price is required"
+                    "On-Road Launching Price or Ex Showroom Price is required"
             );
         }
 
-        if (data.getOnRoadLaunchingPrice().compareTo(
+        if (data.getOnRoadLaunchingPrice() != null &&
+                data.getOnRoadLaunchingPrice().compareTo(
                         BigDecimal.ZERO
                 ) <= 0) {
             throw new ExcelImportException(
                     "On-Road Launching Price must be greater than 0"
+            );
+        }
+
+        if (data.getExShowroomPrice() != null &&
+                data.getExShowroomPrice().compareTo(
+                        BigDecimal.ZERO
+                ) <= 0) {
+            throw new ExcelImportException(
+                    "Ex Showroom Price must be greater than 0"
             );
         }
 

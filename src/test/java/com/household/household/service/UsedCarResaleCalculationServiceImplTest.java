@@ -90,4 +90,34 @@ class UsedCarResaleCalculationServiceImplTest {
         assertThrows(IllegalArgumentException.class,
                 () -> calculationService.calculate(request, TransactionType.CUSTOMER_TO_CUSTOMER));
     }
+
+    @Test
+    void calculate_usesExShowroomPriceWhenOnRoadLaunchingPriceIsNull() {
+        when(productSearchService.searchProduct("MARUTI_SUZUKI", "Swift", "VXI", "PETROL"))
+                .thenReturn(UsedCarProductResponse.builder()
+                        .company("MARUTI_SUZUKI")
+                        .modelName("Swift")
+                        .variant("VXI")
+                        .launchYear(2025)
+                        .fuelType("PETROL")
+                        .exShowroomPrice(new BigDecimal("700000"))
+                        .build());
+
+        UsedCarResaleCalculationRequest request = UsedCarResaleCalculationRequest.builder()
+                .company("MARUTI_SUZUKI")
+                .modelName("Swift")
+                .variant("VXI")
+                .fuelType("PETROL")
+                .condition(ApplianceCondition.GOOD)
+                .totalKmDriven(5_000)
+                .ownership(VehicleOwnership.FIRST)
+                .build();
+
+        UsedCarResaleCalculationResponse response =
+                calculationService.calculate(request, TransactionType.CUSTOMER_TO_CUSTOMER);
+
+        // 2025 -> 2026 (1 year): 700000 * 0.40 = 280000.00; 5000 km -> 5 * 0.05% = 0.25% -> 279300.00
+        assertEquals(0, new BigDecimal("279300.00").compareTo(response.getCalculation().getMinFinalResaleValue()));
+        assertEquals(0, new BigDecimal("279300.00").compareTo(response.getCalculation().getMaxFinalResaleValue()));
+    }
 }

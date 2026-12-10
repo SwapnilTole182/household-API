@@ -45,6 +45,7 @@ public class UsedCarProductSearchServiceImpl implements UsedCarProductSearchServ
                 .launchYear(usedCarData.getLaunchYear())
                 .fuelType(fuelTypeStr)
                 .onRoadLaunchingPrice(usedCarData.getOnRoadLaunchingPrice())
+                .exShowroomPrice(usedCarData.getExShowroomPrice())
                 .build();
     }
 }

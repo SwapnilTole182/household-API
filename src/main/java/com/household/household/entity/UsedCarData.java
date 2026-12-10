@@ -48,6 +48,9 @@ public class UsedCarData {
     @Column(name = "`On-Road Launching Price`")
     private BigDecimal onRoadLaunchingPrice;
 
+    @Column(name = "`Ex Showroom Price`")
+    private BigDecimal exShowroomPrice;
+
     @Enumerated(EnumType.STRING)
     @Column(name = "`Premium / Non-Premium`", columnDefinition = "VARCHAR(255)")
     private CarPremiumStatus premiumStatus;

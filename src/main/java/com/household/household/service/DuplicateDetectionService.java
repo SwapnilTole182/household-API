@@ -66,6 +66,9 @@ public class DuplicateDetectionService {
                 data.getOnRoadLaunchingPrice() != null ? data.getOnRoadLaunchingPrice().toPlainString() : "",
                 data.getPremiumStatus() != null ? data.getPremiumStatus().name() : ""
         );
+        if (data.getExShowroomPrice() != null) {
+            signature = signature + "|" + data.getExShowroomPrice().toPlainString();
+        }
 
         return generateSHA256(signature);
     }

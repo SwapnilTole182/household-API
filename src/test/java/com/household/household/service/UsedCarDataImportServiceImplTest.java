@@ -10,6 +10,7 @@ import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.data.jpa.repository.Query;
@@ -17,6 +18,8 @@ import org.springframework.mock.web.MockMultipartFile;
 
 import java.io.ByteArrayOutputStream;
 import java.lang.reflect.Method;
+import java.math.BigDecimal;
+import java.util.List;
 import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -158,5 +161,106 @@ class UsedCarDataImportServiceImplTest {
         assertEquals(1, response.getDuplicateRows());
         assertEquals(0, response.getInsertedRows());
         verify(usedCarDataRepository, never()).saveAll(any());
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void importExcel_acceptsExShowroomPriceAtColumn6() throws Exception {
+        byte[] bytes;
+        try (XSSFWorkbook workbook = new XSSFWorkbook()) {
+            Sheet sheet = workbook.createSheet("Cars");
+            Row header = sheet.createRow(0);
+            header.createCell(0).setCellValue("Company");
+            header.createCell(1).setCellValue("Model Name");
+            header.createCell(2).setCellValue("Variant");
+            header.createCell(3).setCellValue("Launch Year");
+            header.createCell(4).setCellValue("Fuel Type");
+            header.createCell(5).setCellValue("Ex Showroom Price");
+            header.createCell(6).setCellValue("Premium / Non-Premium");
+
+            Row r1 = sheet.createRow(1);
+            r1.createCell(0).setCellValue("Maruti Suzuki");
+            r1.createCell(1).setCellValue("Swift");
+            r1.createCell(2).setCellValue("VXI");
+            r1.createCell(3).setCellValue(2023);
+            r1.createCell(4).setCellValue("Petrol");
+            r1.createCell(5).setCellValue(695000);
+            r1.createCell(6).setCellValue("Non-Premium");
+
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            workbook.write(out);
+            bytes = out.toByteArray();
+        }
+
+        when(usedCarDataRepository.findRowHashByRowHashIn(anySet())).thenReturn(Set.of());
+
+        MockMultipartFile file = new MockMultipartFile(
+                "file", "cars-ex-showroom.xlsx",
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                bytes
+        );
+
+        ExcelImportResponse response = importService.importExcel(file);
+
+        assertTrue(response.isSuccess());
+        assertEquals(1, response.getInsertedRows());
+        assertEquals(0, response.getFailedRows());
+
+        ArgumentCaptor<List<UsedCarData>> captor = ArgumentCaptor.forClass(List.class);
+        verify(usedCarDataRepository).saveAll(captor.capture());
+        UsedCarData saved = captor.getValue().get(0);
+        assertEquals(0, new BigDecimal("695000").compareTo(saved.getExShowroomPrice()));
+        assertNull(saved.getOnRoadLaunchingPrice());
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void importExcel_acceptsBothExShowroomAndOnRoadPriceColumns() throws Exception {
+        byte[] bytes;
+        try (XSSFWorkbook workbook = new XSSFWorkbook()) {
+            Sheet sheet = workbook.createSheet("Cars");
+            Row header = sheet.createRow(0);
+            header.createCell(0).setCellValue("Company");
+            header.createCell(1).setCellValue("Model Name");
+            header.createCell(2).setCellValue("Variant");
+            header.createCell(3).setCellValue("Launch Year");
+            header.createCell(4).setCellValue("Fuel Type");
+            header.createCell(5).setCellValue("Ex Showroom Price");
+            header.createCell(6).setCellValue("On-Road Launching Price");
+            header.createCell(7).setCellValue("Premium / Non-Premium");
+
+            Row r1 = sheet.createRow(1);
+            r1.createCell(0).setCellValue("Hyundai");
+            r1.createCell(1).setCellValue("Creta");
+            r1.createCell(2).setCellValue("SX");
+            r1.createCell(3).setCellValue(2024);
+            r1.createCell(4).setCellValue("Diesel");
+            r1.createCell(5).setCellValue(1500000);
+            r1.createCell(6).setCellValue(1750000);
+            r1.createCell(7).setCellValue("Non-Premium");
+
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            workbook.write(out);
+            bytes = out.toByteArray();
+        }
+
+        when(usedCarDataRepository.findRowHashByRowHashIn(anySet())).thenReturn(Set.of());
+
+        MockMultipartFile file = new MockMultipartFile(
+                "file", "cars-both-prices.xlsx",
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                bytes
+        );
+
+        ExcelImportResponse response = importService.importExcel(file);
+
+        assertTrue(response.isSuccess());
+        assertEquals(1, response.getInsertedRows());
+
+        ArgumentCaptor<List<UsedCarData>> captor = ArgumentCaptor.forClass(List.class);
+        verify(usedCarDataRepository).saveAll(captor.capture());
+        UsedCarData saved = captor.getValue().get(0);
+        assertEquals(0, new BigDecimal("1500000").compareTo(saved.getExShowroomPrice()));
+        assertEquals(0, new BigDecimal("1750000").compareTo(saved.getOnRoadLaunchingPrice()));
     }
 }
