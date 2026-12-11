@@ -1,9 +1,11 @@
 package com.household.household.service;
 
+import com.household.household.dto.response.UsedCarProductResponse;
 import com.household.household.entity.AcData;
 import com.household.household.entity.UsedCarData;
 import com.household.household.entity.WashingMachineData;
 import com.household.household.enums.*;
+import com.household.household.exception.UsedCarProductNotFoundException;
 import com.household.household.repository.AcDataRepository;
 import com.household.household.repository.UsedCarDataRepository;
 import com.household.household.repository.WashingMachineDataRepository;
@@ -19,6 +21,7 @@ import java.math.BigDecimal;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -77,5 +80,31 @@ class ProductSearchServicesTest {
 
         assertEquals(2024,
                 carSearch.searchProduct("Maruti Suzuki", " Swift ", " VXI ", "Petrol").getLaunchYear());
+    }
+
+    @Test
+    void usedCarSearch_filtersByExactLaunchYearWhenProvidedAndThrows404WhenMissing() {
+        UsedCarProductSearchServiceImpl carSearch = new UsedCarProductSearchServiceImpl(usedCarDataRepository);
+
+        when(usedCarDataRepository
+                .findFirstByCompanyAndModelNameIgnoreCaseAndVariantIgnoreCaseAndFuelTypeAndLaunchYear(
+                        CarCompany.MARUTI_SUZUKI, "Swift", "VXI", CarFuelType.PETROL, 2021))
+                .thenReturn(Optional.of(UsedCarData.builder()
+                        .company(CarCompany.MARUTI_SUZUKI).modelName("Swift").variant("VXI")
+                        .launchYear(2021).fuelType(CarFuelType.PETROL)
+                        .onRoadLaunchingPrice(new BigDecimal("680000")).build()));
+
+        UsedCarProductResponse found =
+                carSearch.searchProduct("Maruti Suzuki", " Swift ", " VXI ", "Petrol", 2021);
+        assertEquals(2021, found.getLaunchYear());
+        assertEquals(new BigDecimal("680000"), found.getOnRoadLaunchingPrice());
+
+        when(usedCarDataRepository
+                .findFirstByCompanyAndModelNameIgnoreCaseAndVariantIgnoreCaseAndFuelTypeAndLaunchYear(
+                        CarCompany.MARUTI_SUZUKI, "Swift", "VXI", CarFuelType.PETROL, 2019))
+                .thenReturn(Optional.empty());
+
+        assertThrows(UsedCarProductNotFoundException.class,
+                () -> carSearch.searchProduct("Maruti Suzuki", "Swift", "VXI", "Petrol", 2019));
     }
 }

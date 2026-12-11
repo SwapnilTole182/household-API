@@ -28,6 +28,9 @@ public class UsedCarResaleCalculationRequest {
     @NotBlank(message = "Fuel type is required")
     private String fuelType;
 
+    @Min(value = 1900, message = "Launch year must be 1900 or greater")
+    private Integer launchYear;
+
     @NotNull(message = "Condition is required (GOOD, FAIR, POOR)")
     private ApplianceCondition condition;
 

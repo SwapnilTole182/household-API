@@ -19,4 +19,7 @@ public interface UsedCarDataRepository extends JpaRepository<UsedCarData, Long> 
 
     Optional<UsedCarData> findFirstByCompanyAndModelNameIgnoreCaseAndVariantIgnoreCaseAndFuelTypeOrderByLaunchYearDesc(
             CarCompany company, String modelName, String variant, CarFuelType fuelType);
+
+    Optional<UsedCarData> findFirstByCompanyAndModelNameIgnoreCaseAndVariantIgnoreCaseAndFuelTypeAndLaunchYear(
+            CarCompany company, String modelName, String variant, CarFuelType fuelType, Integer launchYear);
 }

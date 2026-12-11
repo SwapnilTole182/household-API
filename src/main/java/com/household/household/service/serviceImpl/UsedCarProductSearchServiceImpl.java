@@ -17,7 +17,8 @@ public class UsedCarProductSearchServiceImpl implements UsedCarProductSearchServ
     private final UsedCarDataRepository usedCarDataRepository;
 
     @Override
-    public UsedCarProductResponse searchProduct(String companyStr, String modelName, String variant, String fuelTypeStr) {
+    public UsedCarProductResponse searchProduct(String companyStr, String modelName, String variant, String fuelTypeStr,
+                                                Integer launchYear) {
 
         CarCompany company;
         CarFuelType fuelType;
@@ -32,9 +33,13 @@ public class UsedCarProductSearchServiceImpl implements UsedCarProductSearchServ
         String normalizedModelName = modelName != null ? modelName.trim() : null;
         String normalizedVariant = variant != null ? variant.trim() : null;
 
-        UsedCarData usedCarData = usedCarDataRepository
-                .findFirstByCompanyAndModelNameIgnoreCaseAndVariantIgnoreCaseAndFuelTypeOrderByLaunchYearDesc(
-                        company, normalizedModelName, normalizedVariant, fuelType)
+        UsedCarData usedCarData = (launchYear != null
+                ? usedCarDataRepository
+                        .findFirstByCompanyAndModelNameIgnoreCaseAndVariantIgnoreCaseAndFuelTypeAndLaunchYear(
+                                company, normalizedModelName, normalizedVariant, fuelType, launchYear)
+                : usedCarDataRepository
+                        .findFirstByCompanyAndModelNameIgnoreCaseAndVariantIgnoreCaseAndFuelTypeOrderByLaunchYearDesc(
+                                company, normalizedModelName, normalizedVariant, fuelType))
                 .orElseThrow(() -> new UsedCarProductNotFoundException(
                         "Used Car product not found for the given criteria"));
 

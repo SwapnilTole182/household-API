@@ -7,6 +7,9 @@ import com.household.household.enums.ApplianceCondition;
 import com.household.household.enums.TransactionType;
 import com.household.household.enums.VehicleOwnership;
 import com.household.household.service.serviceImpl.UsedCarResaleCalculationServiceImpl;
+import jakarta.validation.ConstraintViolation;
+import jakarta.validation.Validation;
+import jakarta.validation.Validator;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -17,6 +20,7 @@ import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.when;
@@ -37,7 +41,7 @@ class UsedCarResaleCalculationServiceImplTest {
 
     @Test
     void calculate_clampsHighMileageDeductionSoResaleNeverGoesNegative() {
-        when(productSearchService.searchProduct("MARUTI_SUZUKI", "Swift", "VXI", "PETROL"))
+        when(productSearchService.searchProduct("MARUTI_SUZUKI", "Swift", "VXI", "PETROL", null))
                 .thenReturn(UsedCarProductResponse.builder()
                         .company("MARUTI_SUZUKI")
                         .modelName("Swift")
@@ -67,7 +71,7 @@ class UsedCarResaleCalculationServiceImplTest {
 
     @Test
     void calculate_throwsIllegalArgumentExceptionWhenLaunchingPriceIsZero() {
-        when(productSearchService.searchProduct("MARUTI_SUZUKI", "Swift", "VXI", "PETROL"))
+        when(productSearchService.searchProduct("MARUTI_SUZUKI", "Swift", "VXI", "PETROL", null))
                 .thenReturn(UsedCarProductResponse.builder()
                         .company("MARUTI_SUZUKI")
                         .modelName("Swift")
@@ -93,7 +97,7 @@ class UsedCarResaleCalculationServiceImplTest {
 
     @Test
     void calculate_usesExShowroomPriceWhenOnRoadLaunchingPriceIsNull() {
-        when(productSearchService.searchProduct("MARUTI_SUZUKI", "Swift", "VXI", "PETROL"))
+        when(productSearchService.searchProduct("MARUTI_SUZUKI", "Swift", "VXI", "PETROL", null))
                 .thenReturn(UsedCarProductResponse.builder()
                         .company("MARUTI_SUZUKI")
                         .modelName("Swift")
@@ -119,5 +123,62 @@ class UsedCarResaleCalculationServiceImplTest {
         // 2025 -> 2026 (1 year): 700000 * 0.40 = 280000.00; 5000 km -> 5 * 0.05% = 0.25% -> 279300.00
         assertEquals(0, new BigDecimal("279300.00").compareTo(response.getCalculation().getMinFinalResaleValue()));
         assertEquals(0, new BigDecimal("279300.00").compareTo(response.getCalculation().getMaxFinalResaleValue()));
+    }
+
+    @Test
+    void calculate_passesOptionalLaunchYearToSearchServiceAndValidatesBounds() {
+        when(productSearchService.searchProduct("MARUTI_SUZUKI", "Swift", "VXI", "PETROL", 2021))
+                .thenReturn(UsedCarProductResponse.builder()
+                        .company("MARUTI_SUZUKI")
+                        .modelName("Swift")
+                        .variant("VXI")
+                        .launchYear(2021)
+                        .fuelType("PETROL")
+                        .onRoadLaunchingPrice(new BigDecimal("680000"))
+                        .build());
+
+        UsedCarResaleCalculationRequest validWithYear = UsedCarResaleCalculationRequest.builder()
+                .company("MARUTI_SUZUKI")
+                .modelName("Swift")
+                .variant("VXI")
+                .fuelType("PETROL")
+                .launchYear(2021)
+                .condition(ApplianceCondition.GOOD)
+                .totalKmDriven(0)
+                .ownership(VehicleOwnership.FIRST)
+                .build();
+
+        UsedCarResaleCalculationResponse response =
+                calculationService.calculate(validWithYear, TransactionType.CUSTOMER_TO_CUSTOMER);
+
+        assertEquals(2021, response.getCalculation().getLaunchYear());
+        assertEquals(5, response.getCalculation().getYearsOfUse());
+
+        Validator validator = Validation.buildDefaultValidatorFactory().getValidator();
+        Set<ConstraintViolation<UsedCarResaleCalculationRequest>> validViolations = validator.validate(validWithYear);
+        assertTrue(validViolations.isEmpty());
+
+        UsedCarResaleCalculationRequest validWithoutYear = UsedCarResaleCalculationRequest.builder()
+                .company("MARUTI_SUZUKI")
+                .modelName("Swift")
+                .variant("VXI")
+                .fuelType("PETROL")
+                .condition(ApplianceCondition.GOOD)
+                .totalKmDriven(0)
+                .ownership(VehicleOwnership.FIRST)
+                .build();
+        assertTrue(validator.validate(validWithoutYear).isEmpty());
+
+        UsedCarResaleCalculationRequest invalidYear = UsedCarResaleCalculationRequest.builder()
+                .company("MARUTI_SUZUKI")
+                .modelName("Swift")
+                .variant("VXI")
+                .fuelType("PETROL")
+                .launchYear(1800)
+                .condition(ApplianceCondition.GOOD)
+                .totalKmDriven(0)
+                .ownership(VehicleOwnership.FIRST)
+                .build();
+        assertFalse(validator.validate(invalidYear).isEmpty());
     }
 }

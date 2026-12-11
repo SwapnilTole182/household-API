@@ -46,7 +46,8 @@ public class UsedCarResaleCalculationServiceImpl implements UsedCarResaleCalcula
                 request.getCompany(),
                 request.getModelName(),
                 request.getVariant(),
-                request.getFuelType()
+                request.getFuelType(),
+                request.getLaunchYear()
         );
 
         // ── Step 2: Use launching price from DATABASE (on-road launching price, or ex-showroom price fallback) ──
